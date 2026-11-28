@@ -11,16 +11,19 @@ create table if not exists public.players (
 );
 create unique index if not exists players_nickname_lower on public.players (lower(nickname));
 
--- 기록: 스테이지 1~4
+-- 기록: 스테이지 1~8
 create table if not exists public.scores (
   id         bigint generated always as identity primary key,
   nickname   text not null references public.players(nickname) on delete cascade,
-  stage      int  not null check (stage between 1 and 4),
+  stage      int  not null,
   time_ms    int  not null check (time_ms between 300 and 3600000),
   hits       int  not null check (hits between 0 and 2),
   moves      int  not null check (moves between 1 and 10000),
   created_at timestamptz not null default now()
 );
+-- 스테이지 1~8 (3×3 ~ 10×10). 예전 설정(1~4)을 썼다면 여기서 바꿔 줍니다
+alter table public.scores drop constraint if exists scores_stage_check;
+alter table public.scores add constraint scores_stage_check check (stage between 1 and 8);
 create index if not exists scores_stage_time on public.scores (stage, time_ms, hits, created_at);
 
 -- 테이블은 직접 읽고 쓸 수 없게 잠그고, 아래 함수로만 접근합니다

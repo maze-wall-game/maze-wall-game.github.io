@@ -106,7 +106,7 @@ button:disabled{cursor:default}
     <h1>Maze Wall Game</h1>
     <div class="who"><span class="chip" id="meChip" hidden></span><button class="ghost" id="openRank">랭킹 보기</button></div>
   </div>
-  <p class="sub">미로를 잠깐 보여준 뒤 벽이 사라져요. 외운 길만으로 노란 깃발까지 가세요. 숨은 벽에 부딪히면 목숨이 하나 줄고 그 벽이 드러납니다. 빨리 도착할수록 랭킹이 올라가요.</p>
+  <p class="sub">3×3부터 10×10까지 8단계예요. 미로를 잠깐 보여준 뒤 벽이 사라져요. 외운 길만으로 노란 깃발까지 가세요. 숨은 벽에 부딪히면 목숨이 하나 줄고 그 벽이 드러납니다. 빨리 도착할수록 랭킹이 올라가요.</p>
   <div class="stages" id="stages"></div>
   <div class="game">
     <div class="col">
@@ -122,7 +122,7 @@ button:disabled{cursor:default}
         <div><dt>목숨</dt><dd class="lives" id="sLives"></dd></div>
         <div><dt>시간</dt><dd id="sTime">0.0초</dd></div>
         <div><dt>이동</dt><dd id="sMoves">0</dd></div>
-        <div><dt>클리어</dt><dd id="sClear">0/4</dd></div>
+        <div><dt>클리어</dt><dd id="sClear">0/8</dd></div>
         <div><dt>내 최고</dt><dd id="sBest">-</dd></div>
       </dl>
       <div class="btns">
@@ -213,12 +213,13 @@ const errMsg=e=>{const m=String(e&&e.message||e);for(const k in ERR)if(m.include
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ===== 게임 ===== */
-const STAGES=[3,5,8,10],MEMO=[4,6,8,10],$=id=>document.getElementById(id);
+const STAGES=[3,4,5,6,7,8,9,10],AVG=[4,5,7,9,11,13,16,19],$=id=>document.getElementById(id);
 const L=$('L'),P=$('P'),board=$('board'),msgEl=$('msg'),bar=$('bar'),cnt=$('count'),go=$('go'),retry=$('retry');
 let si=0,N=3,S=100/3,walls,segs,phase='ready',pos=[0,0],trail=[[0,0]],revealed=new Set(),lives=3,memoT=4,tick=null,t0=0,elapsed=0,moves=0,hits=0;
-let me=LS.get('mwg-me',null),cleared=new Set(LS.get('mwg-clear',[])),bestT=LS.get('mwg-best',{})||{};
+let me=LS.get('mwg-me',null),cleared=new Set(LS.get('mwg-clear2',[])),bestT=LS.get('mwg-best',{})||{};
 
-$('stages').innerHTML=STAGES.map((n,i)=>`<button data-i="${i}" aria-pressed="false"><b>${i+1}단계</b><small>${n}×${n} · ${MEMO[i]}초</small></button>`).join('');
+$('stages').innerHTML=STAGES.map((n,i)=>`<button data-i="${i}" aria-pressed="false"><b>${i+1}단계</b><small>${n}×${n} · 약 ${AVG[i]}초</small></button>`).join('');
+if(!LS.get('mwg-v2',false)){const d=ldb();d.scores=[];LS.set('mwg-db',d);LS.set('mwg-best',{});bestT={};LS.set('mwg-v2',true)}
 $('modeNote').textContent=remote?'':'안내: 랭킹 서버가 아직 연결되지 않아 지금은 이 기기에만 기록이 저장돼요.';
 
 function gen(){
@@ -242,8 +243,16 @@ function buildSegs(){
     if(r<N-1&&walls[r][c].s)segs.push({k:`${r},${c},s`,x1:c*S,y1:(r+1)*S,x2:(c+1)*S,y2:(r+1)*S});
   }
 }
+/* 외우는 시간: 정답 길의 꺾이는 횟수와 길이에 맞춰 미로마다 자동 계산 */
+function memoFor(w){
+  const prev=new Map([['0,0',null]]),q=[[0,0]],D=[[-1,0,'n'],[0,1,'e'],[1,0,'s'],[0,-1,'w']];
+  while(q.length){const [r,c]=q.shift();for(const [dr,dc,sd] of D){const R=r+dr,C=c+dc,k=R+','+C;if(R<0||C<0||R>=N||C>=N||w[r][c][sd]||prev.has(k))continue;prev.set(k,[r,c,sd]);q.push([R,C])}}
+  let k=(N-1)+','+(N-1);const dirs=[];while(prev.get(k)){const [r,c,sd]=prev.get(k);dirs.push(sd);k=r+','+c}
+  let turns=0;for(let i=1;i<dirs.length;i++)if(dirs[i]!==dirs[i-1])turns++;
+  return Math.min(30,Math.max(3,Math.round(2+0.5*turns+0.05*dirs.length)));
+}
 function setStage(i){
-  si=i;N=STAGES[i];S=100/N;memoT=MEMO[i];walls=gen();buildSegs();
+  si=i;N=STAGES[i];S=100/N;walls=gen();buildSegs();memoT=memoFor(walls);
   pos=[0,0];trail=[[0,0]];revealed=new Set();lives=3;moves=0;hits=0;elapsed=0;
   P.innerHTML=`<circle r="${S*.34}" fill="var(--me)" opacity=".25"/><circle r="${S*.24}" fill="var(--me)" stroke="#fff" stroke-width="${S*.04}"/><circle r="${S*.07}" cx="${-S*.07}" cy="${-S*.08}" fill="#fff" opacity=".9"/>`;
 }
@@ -267,18 +276,18 @@ function hud(){
   $('sLives').innerHTML=[0,1,2].map(i=>`<i class="${i<lives?'':'off'}"></i>`).join('');
   $('sTime').textContent=elapsed.toFixed(1)+'초';
   $('sMoves').textContent=moves;
-  $('sClear').textContent=`${cleared.size}/4`;
+  $('sClear').textContent=`${cleared.size}/${STAGES.length}`;
   $('sBest').textContent=bestT[N]?bestT[N].toFixed(2)+'초':'-';
   const chip=$('meChip');chip.hidden=!me;if(me)chip.textContent=me.n;
 }
 function say(t){msgEl.textContent=t}
-function ready(){$('tLbl').textContent=`외우는 시간 ${memoT}초`;phase='ready';go.hidden=false;go.textContent='시작';retry.hidden=true;cnt.textContent='';bar.style.width='0';say(`${si+1}단계 ${N}×${N} 미로예요. 시작을 누르면 ${memoT}초 동안 미로가 보여요.`);render();hud()}
+function ready(){$('tLbl').textContent=`외우는 시간 약 ${AVG[si]}초`;phase='ready';go.hidden=false;go.textContent='시작';retry.hidden=true;cnt.textContent='';bar.style.width='0';say(`${si+1}단계 ${N}×${N} 미로예요. 길이 복잡할수록 미로를 오래 보여줘요.`);render();hud()}
 function start(fresh){
   if(!me){openNick();return}
   clearInterval(tick);
   if(fresh)setStage(si);else{pos=[0,0];trail=[[0,0]];revealed=new Set();lives=3;moves=0;hits=0;elapsed=0}
-  phase='memo';retry.hidden=true;go.hidden=true;$('tLbl').textContent='외우는 중';
-  say('길을 외우세요! 왼쪽 위에서 출발해 노란 깃발까지 가는 길이에요.');
+  phase='memo';retry.hidden=true;go.hidden=true;$('tLbl').textContent=`외우는 중 · ${memoT}초`;
+  say(`길을 외우세요! 이 미로는 ${memoT}초 동안 보여줘요. 왼쪽 위에서 출발해 노란 깃발까지 가는 길이에요.`);
   const t1=performance.now()+memoT*1000;
   render();hud();
   tick=setInterval(()=>{
@@ -301,7 +310,7 @@ async function end(win){
   if(win){
     const stage=si+1,ms=Math.round(elapsed*1000),last=si===STAGES.length-1,mv=moves,ht=hits;
     cleared.add(si);if(!bestT[N]||elapsed<bestT[N])bestT[N]=elapsed;
-    LS.set('mwg-clear',[...cleared]);LS.set('mwg-best',bestT);
+    LS.set('mwg-clear2',[...cleared]);LS.set('mwg-best',bestT);
     const base=`${stage}단계 성공! ${elapsed.toFixed(2)}초, ${mv}번 이동, 부딪힘 ${ht}번.`;
     say(base+' 랭킹에 기록하는 중…');
     go.textContent=last?'10×10 새 미로':'다음 단계로';retry.hidden=true;$('tLbl').textContent='성공!';
