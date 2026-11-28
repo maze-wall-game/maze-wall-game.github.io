@@ -17,7 +17,7 @@ create table if not exists public.scores (
   nickname   text not null references public.players(nickname) on delete cascade,
   stage      int  not null,
   time_ms    int  not null check (time_ms between 300 and 3600000),
-  hits       int  not null check (hits between 0 and 2),
+  hits       int  not null check (hits between 0 and 4),
   moves      int  not null check (moves between 1 and 10000),
   created_at timestamptz not null default now()
 );

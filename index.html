@@ -106,7 +106,7 @@ button:disabled{cursor:default}
     <h1>Maze Wall Game</h1>
     <div class="who"><span class="chip" id="meChip" hidden></span><button class="ghost" id="openRank">랭킹 보기</button></div>
   </div>
-  <p class="sub">3×3부터 10×10까지 8단계예요. 미로를 잠깐 보여준 뒤 벽이 사라져요. 외운 길만으로 노란 깃발까지 가세요. 숨은 벽에 부딪히면 목숨이 하나 줄고 그 벽이 드러납니다. 빨리 도착할수록 랭킹이 올라가요.</p>
+  <p class="sub">3×3부터 10×10까지 8단계예요. 미로를 잠깐 보여준 뒤 벽이 사라져요. 외운 길만으로 노란 깃발까지 가세요. 숨은 벽에 부딪히면 목숨이 하나 줄고 그 벽이 드러납니다(목숨 3개, 5단계부터 5개). 빨리 도착할수록 랭킹이 올라가요.</p>
   <div class="stages" id="stages"></div>
   <div class="game">
     <div class="col">
@@ -213,7 +213,7 @@ const errMsg=e=>{const m=String(e&&e.message||e);for(const k in ERR)if(m.include
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ===== 게임 ===== */
-const STAGES=[3,4,5,6,7,8,9,10],AVG=[4,5,7,9,11,13,16,19],$=id=>document.getElementById(id);
+const STAGES=[3,4,5,6,7,8,9,10],AVG=[4,5,7,9,10,11,13,15],EASY=4,$=id=>document.getElementById(id);
 const L=$('L'),P=$('P'),board=$('board'),msgEl=$('msg'),bar=$('bar'),cnt=$('count'),go=$('go'),retry=$('retry');
 let si=0,N=3,S=100/3,walls,segs,phase='ready',pos=[0,0],trail=[[0,0]],revealed=new Set(),lives=3,memoT=4,tick=null,t0=0,elapsed=0,moves=0,hits=0;
 let me=LS.get('mwg-me',null),cleared=new Set(LS.get('mwg-clear2',[])),bestT=LS.get('mwg-best',{})||{};
@@ -226,13 +226,15 @@ function gen(){
   const seen=Array.from({length:N},()=>Array(N).fill(false));
   const w=Array.from({length:N},()=>Array.from({length:N},()=>({n:1,e:1,s:1,w:1})));
   const D=[[-1,0,'n','s'],[0,1,'e','w'],[1,0,'s','n'],[0,-1,'w','e']];
-  const st=[[0,0]];seen[0][0]=true;
+  /* 5단계부터는 같은 방향으로 이어갈 확률을 높여 길이 덜 꺾이게 */
+  const bias=si>=EASY?0.35:0,st=[[0,0,-1]];seen[0][0]=true;
   while(st.length){
-    const [r,c]=st[st.length-1];
-    const opts=D.filter(([dr,dc])=>{const R=r+dr,C=c+dc;return R>=0&&R<N&&C>=0&&C<N&&!seen[R][C]});
+    const [r,c,ld]=st[st.length-1];
+    const opts=D.map((d,i)=>[...d,i]).filter(([dr,dc])=>{const R=r+dr,C=c+dc;return R>=0&&R<N&&C>=0&&C<N&&!seen[R][C]});
     if(!opts.length){st.pop();continue}
-    const [dr,dc,a,b]=opts[Math.random()*opts.length|0],R=r+dr,C=c+dc;
-    w[r][c][a]=0;w[R][C][b]=0;seen[R][C]=true;st.push([R,C]);
+    let pick=opts.find(o=>o[4]===ld);if(!pick||Math.random()>=bias)pick=opts[Math.random()*opts.length|0];
+    const [dr,dc,a,b,di]=pick,R=r+dr,C=c+dc;
+    w[r][c][a]=0;w[R][C][b]=0;seen[R][C]=true;st.push([R,C,di]);
   }
   return w;
 }
@@ -249,11 +251,13 @@ function memoFor(w){
   while(q.length){const [r,c]=q.shift();for(const [dr,dc,sd] of D){const R=r+dr,C=c+dc,k=R+','+C;if(R<0||C<0||R>=N||C>=N||w[r][c][sd]||prev.has(k))continue;prev.set(k,[r,c,sd]);q.push([R,C])}}
   let k=(N-1)+','+(N-1);const dirs=[];while(prev.get(k)){const [r,c,sd]=prev.get(k);dirs.push(sd);k=r+','+c}
   let turns=0;for(let i=1;i<dirs.length;i++)if(dirs[i]!==dirs[i-1])turns++;
-  return Math.min(30,Math.max(3,Math.round(2+0.5*turns+0.05*dirs.length)));
+  const t=si>=EASY?2.5+0.6*turns+0.05*dirs.length:2+0.5*turns+0.05*dirs.length;
+  return Math.min(30,Math.max(3,Math.round(t)));
 }
+const maxLives=()=>si>=EASY?5:3;
 function setStage(i){
   si=i;N=STAGES[i];S=100/N;walls=gen();buildSegs();memoT=memoFor(walls);
-  pos=[0,0];trail=[[0,0]];revealed=new Set();lives=3;moves=0;hits=0;elapsed=0;
+  pos=[0,0];trail=[[0,0]];revealed=new Set();lives=maxLives();moves=0;hits=0;elapsed=0;
   P.innerHTML=`<circle r="${S*.34}" fill="var(--me)" opacity=".25"/><circle r="${S*.24}" fill="var(--me)" stroke="#fff" stroke-width="${S*.04}"/><circle r="${S*.07}" cx="${-S*.07}" cy="${-S*.08}" fill="#fff" opacity=".9"/>`;
 }
 function render(){
@@ -273,7 +277,7 @@ function hud(){
   const lock=phase==='memo'||phase==='play';
   document.querySelectorAll('#stages button').forEach(b=>{b.setAttribute('aria-pressed',+b.dataset.i===si);b.disabled=lock});
   $('sLevel').textContent=`${si+1}단계 · ${N}×${N}`;
-  $('sLives').innerHTML=[0,1,2].map(i=>`<i class="${i<lives?'':'off'}"></i>`).join('');
+  $('sLives').innerHTML=Array.from({length:maxLives()},(_,i)=>i).map(i=>`<i class="${i<lives?'':'off'}"></i>`).join('');
   $('sTime').textContent=elapsed.toFixed(1)+'초';
   $('sMoves').textContent=moves;
   $('sClear').textContent=`${cleared.size}/${STAGES.length}`;
@@ -281,11 +285,11 @@ function hud(){
   const chip=$('meChip');chip.hidden=!me;if(me)chip.textContent=me.n;
 }
 function say(t){msgEl.textContent=t}
-function ready(){$('tLbl').textContent=`외우는 시간 약 ${AVG[si]}초`;phase='ready';go.hidden=false;go.textContent='시작';retry.hidden=true;cnt.textContent='';bar.style.width='0';say(`${si+1}단계 ${N}×${N} 미로예요. 길이 복잡할수록 미로를 오래 보여줘요.`);render();hud()}
+function ready(){$('tLbl').textContent=`외우는 시간 약 ${AVG[si]}초`;phase='ready';go.hidden=false;go.textContent='시작';retry.hidden=true;cnt.textContent='';bar.style.width='0';say(`${si+1}단계 ${N}×${N} 미로예요. 목숨 ${maxLives()}개, 길이 복잡할수록 미로를 오래 보여줘요.`);render();hud()}
 function start(fresh){
   if(!me){openNick();return}
   clearInterval(tick);
-  if(fresh)setStage(si);else{pos=[0,0];trail=[[0,0]];revealed=new Set();lives=3;moves=0;hits=0;elapsed=0}
+  if(fresh)setStage(si);else{pos=[0,0];trail=[[0,0]];revealed=new Set();lives=maxLives();moves=0;hits=0;elapsed=0}
   phase='memo';retry.hidden=true;go.hidden=true;$('tLbl').textContent=`외우는 중 · ${memoT}초`;
   say(`길을 외우세요! 이 미로는 ${memoT}초 동안 보여줘요. 왼쪽 위에서 출발해 노란 깃발까지 가는 길이에요.`);
   const t1=performance.now()+memoT*1000;
