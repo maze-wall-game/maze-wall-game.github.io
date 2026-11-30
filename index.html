@@ -121,7 +121,7 @@ button:disabled{cursor:default}
     <h1>Maze Wall Game</h1>
     <div class="who"><span class="chip" id="meChip" hidden></span><button class="ghost" id="openRank">랭킹 보기</button></div>
   </div>
-  <p class="sub">3×3부터 10×10까지 8단계예요. 미로를 잠깐 보여준 뒤 벽이 사라져요. 외운 길만으로 노란 깃발까지 가세요. 숨은 벽에 부딪히면 목숨이 하나 줄고 그 벽이 드러납니다(목숨 3개, 5단계부터 5개). 빨리 도착할수록 랭킹이 올라가요.</p>
+  <p class="sub">3×3부터 15×15까지 13단계예요. 미로를 잠깐 보여준 뒤 벽이 사라져요. 외운 길만으로 노란 깃발까지 가세요. 숨은 벽에 부딪히면 목숨이 하나 줄고 그 벽이 드러납니다(목숨 3개, 5단계부터 5개). 빨리 도착할수록 랭킹이 올라가요.</p>
   <div class="stages" id="stages"></div>
   <div class="game">
     <div class="col">
@@ -137,7 +137,7 @@ button:disabled{cursor:default}
         <div><dt>목숨</dt><dd class="lives" id="sLives"></dd></div>
         <div><dt>시간</dt><dd id="sTime">0.0초</dd></div>
         <div><dt>이동</dt><dd id="sMoves">0</dd></div>
-        <div><dt>클리어</dt><dd id="sClear">0/8</dd></div>
+        <div><dt>클리어</dt><dd id="sClear">0/13</dd></div>
         <div><dt>내 최고</dt><dd id="sBest">-</dd></div>
       </dl>
       <div class="btns">
@@ -228,7 +228,11 @@ const errMsg=e=>{const m=String(e&&e.message||e);for(const k in ERR)if(m.include
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ===== 게임 ===== */
-const STAGES=[3,4,5,6,7,8,9,10],AVG=[4,5,7,9,10,11,13,15],EASY=4,$=id=>document.getElementById(id);
+/* 단계별 크기와 목표 난이도(정답 길의 꺾이는 횟수 / 길이). 이 값에 가까운 미로만 골라 난이도를 고르게 유지 */
+const STAGES=[3,4,5,6,7,8,9,10,11,12,13,14,15],
+  TURNS=[2,4,6,8,9,11,13,15,17,20,23,26,29],
+  LENS=[4,8,12,18,20,28,32,40,48,54,62,70,78],EASY=4,$=id=>document.getElementById(id);
+const AVG=STAGES.map((_,i)=>memoFrom(i,TURNS[i],LENS[i]));
 const L=$('L'),P=$('P'),board=$('board'),msgEl=$('msg'),bar=$('bar'),cnt=$('count'),go=$('go'),retry=$('retry');
 let si=0,N=3,S=100/3,walls,segs,phase='ready',pos=[0,0],trail=[[0,0]],revealed=new Set(),lives=3,memoT=4,tick=null,t0=0,elapsed=0,moves=0,hits=0;
 let me=LS.get('mwg-me',null);if(me&&remote&&!me.r)me=null;
@@ -238,7 +242,7 @@ $('stages').innerHTML=STAGES.map((n,i)=>`<button data-i="${i}" aria-pressed="fal
 if(!LS.get('mwg-v2',false)){const d=ldb();d.scores=[];LS.set('mwg-db',d);LS.set('mwg-best',{});bestT={};LS.set('mwg-v2',true)}
 $('modeNote').textContent=remote?'':'안내: 랭킹 서버가 아직 연결되지 않아 지금은 이 기기에만 기록이 저장돼요.';
 
-function gen(){
+function genRaw(){
   const seen=Array.from({length:N},()=>Array(N).fill(false));
   const w=Array.from({length:N},()=>Array.from({length:N},()=>({n:1,e:1,s:1,w:1})));
   const D=[[-1,0,'n','s'],[0,1,'e','w'],[1,0,'s','n'],[0,-1,'w','e']];
@@ -261,18 +265,33 @@ function buildSegs(){
     if(r<N-1&&walls[r][c].s)segs.push({k:`${r},${c},s`,x1:c*S,y1:(r+1)*S,x2:(c+1)*S,y2:(r+1)*S});
   }
 }
-/* 외우는 시간: 정답 길의 꺾이는 횟수와 길이에 맞춰 미로마다 자동 계산 */
-function memoFor(w){
+/* 정답 길의 꺾이는 횟수와 길이 */
+function pathStats(w){
   const prev=new Map([['0,0',null]]),q=[[0,0]],D=[[-1,0,'n'],[0,1,'e'],[1,0,'s'],[0,-1,'w']];
   while(q.length){const [r,c]=q.shift();for(const [dr,dc,sd] of D){const R=r+dr,C=c+dc,k=R+','+C;if(R<0||C<0||R>=N||C>=N||w[r][c][sd]||prev.has(k))continue;prev.set(k,[r,c,sd]);q.push([R,C])}}
   let k=(N-1)+','+(N-1);const dirs=[];while(prev.get(k)){const [r,c,sd]=prev.get(k);dirs.push(sd);k=r+','+c}
   let turns=0;for(let i=1;i<dirs.length;i++)if(dirs[i]!==dirs[i-1])turns++;
-  const t=si>=EASY?2.5+0.6*turns+0.05*dirs.length:2+0.5*turns+0.05*dirs.length;
-  return Math.min(30,Math.max(3,Math.round(t)));
+  return {turns,len:dirs.length};
+}
+/* 외우는 시간: 꺾일 때마다 0.5초(5단계부터 0.6초) + 길이 보정 */
+function memoFrom(i,turns,len){const t=i>=EASY?2.5+0.6*turns+0.05*len:2+0.5*turns+0.05*len;return Math.min(30,Math.max(3,Math.round(t)))}
+/* 목표 난이도에 맞는 미로가 나올 때까지 다시 만들기 (못 찾으면 가장 가까운 것) */
+function gen(){
+  const T=TURNS[si],Lm=LENS[si],tol=Math.max(1,Math.round(T*.1));
+  let best=null,bestD=1e9;
+  for(let k=0;k<600;k++){
+    const w=genRaw(),st=pathStats(w);
+    const lenOk=N<=3||(st.len>=Lm*.8&&st.len<=Lm*1.25);
+    if(Math.abs(st.turns-T)<=tol&&lenOk)return w;
+    const d=Math.abs(st.turns-T)+Math.abs(st.len-Lm)/Lm*4;
+    if(d<bestD){bestD=d;best=w}
+  }
+  return best;
 }
 const maxLives=()=>si>=EASY?5:3;
 function setStage(i){
-  si=i;N=STAGES[i];S=100/N;walls=gen();buildSegs();memoT=memoFor(walls);
+  si=i;N=STAGES[i];S=100/N;walls=gen();buildSegs();{const st=pathStats(walls);memoT=memoFrom(si,st.turns,st.len)}
+  {const b=document.querySelector(`#stages button[data-i="${i}"]`),row=$('stages');if(b&&row)row.scrollTo({left:b.offsetLeft-row.clientWidth/2+b.clientWidth/2,behavior:'smooth'})}
   pos=[0,0];trail=[[0,0]];revealed=new Set();lives=maxLives();moves=0;hits=0;elapsed=0;
   P.innerHTML=`<circle r="${S*.34}" fill="var(--me)" opacity=".25"/><circle r="${S*.24}" fill="var(--me)" stroke="#fff" stroke-width="${S*.04}"/><circle r="${S*.07}" cx="${-S*.07}" cy="${-S*.08}" fill="#fff" opacity=".9"/>`;
 }
