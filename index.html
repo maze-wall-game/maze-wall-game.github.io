@@ -190,7 +190,7 @@ button:disabled{cursor:default}
 /* ===== 랭킹 서버 설정 (Supabase) =====
    url: 프로젝트 주소 (https://xxxx.supabase.co)
    key: 공개(anon / publishable) 키. 브라우저에 공개되어도 되는 키예요. service_role 키는 절대 넣지 마세요. */
-const CFG={url:'',key:''};
+const CFG={url:'https://ahqzdtyjzdqzcemmocut.supabase.co',key:'sb_publishable_fmsrVwJXVzOLI7Cxi1oY3g_K22uiwGi'};
 const remote=!!(CFG.url&&CFG.key);
 
 async function rpc(fn,args){
@@ -231,7 +231,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const STAGES=[3,4,5,6,7,8,9,10],AVG=[4,5,7,9,10,11,13,15],EASY=4,$=id=>document.getElementById(id);
 const L=$('L'),P=$('P'),board=$('board'),msgEl=$('msg'),bar=$('bar'),cnt=$('count'),go=$('go'),retry=$('retry');
 let si=0,N=3,S=100/3,walls,segs,phase='ready',pos=[0,0],trail=[[0,0]],revealed=new Set(),lives=3,memoT=4,tick=null,t0=0,elapsed=0,moves=0,hits=0;
-let me=LS.get('mwg-me',null),cleared=new Set(LS.get('mwg-clear2',[])),bestT=LS.get('mwg-best',{})||{};
+let me=LS.get('mwg-me',null);if(me&&remote&&!me.r)me=null;
+let cleared=new Set(LS.get('mwg-clear2',[])),bestT=LS.get('mwg-best',{})||{};
 
 $('stages').innerHTML=STAGES.map((n,i)=>`<button data-i="${i}" aria-pressed="false"><b>${i+1}단계</b><small>${n}×${n} · 약 ${AVG[i]}초</small></button>`).join('');
 if(!LS.get('mwg-v2',false)){const d=ldb();d.scores=[];LS.set('mwg-db',d);LS.set('mwg-best',{});bestT={};LS.set('mwg-v2',true)}
@@ -401,7 +402,7 @@ $('nickForm').addEventListener('submit',async e=>{
   if(!$('nickNew').hidden){
     const v=nick.value.trim();if(!NICK_RE.test(v)||nickGo.disabled)return;
     nickGo.disabled=true;setState('등록 중…');
-    try{const t=await api.register(v);me={n:v,t};LS.set('mwg-me',me);closeNick();setStage(0);start(true)}
+    try{const t=await api.register(v);me={n:v,t,r:remote};LS.set('mwg-me',me);closeNick();setStage(0);start(true)}
     catch(err){setState(errMsg(err),'bad')}
   }
 });
