@@ -142,7 +142,7 @@ button:disabled{cursor:default}
       </dl>
       <div class="btns">
         <button class="go" id="go">시작</button>
-        <button class="ghost" id="retry" hidden>같은 미로 다시 도전</button>
+        <button class="ghost" id="restart" hidden>다시 시작</button>
       </div>
       <div class="pad" aria-label="방향 버튼">
         <button class="u" data-d="up" aria-label="위"><svg viewBox="0 0 24 24"><path d="M12 5l8 10H4z"/></svg></button>
@@ -233,7 +233,7 @@ const STAGES=[3,4,5,6,7,8,9,10,11,12,13,14,15],
   TURNS=[2,4,6,8,9,11,13,15,17,20,23,26,29],
   LENS=[4,8,12,18,20,28,32,40,48,54,62,70,78],EASY=4,$=id=>document.getElementById(id);
 const AVG=STAGES.map((_,i)=>memoFrom(i,TURNS[i],LENS[i]));
-const L=$('L'),P=$('P'),board=$('board'),msgEl=$('msg'),bar=$('bar'),cnt=$('count'),go=$('go'),retry=$('retry');
+const L=$('L'),P=$('P'),board=$('board'),msgEl=$('msg'),bar=$('bar'),cnt=$('count'),go=$('go'),restart=$('restart');
 let si=0,N=3,S=100/3,walls,segs,phase='ready',pos=[0,0],trail=[[0,0]],revealed=new Set(),lives=3,memoT=4,tick=null,t0=0,elapsed=0,moves=0,hits=0;
 let me=LS.get('mwg-me',null);if(me&&remote&&!me.r)me=null;
 let cleared=new Set(LS.get('mwg-clear2',[])),bestT=LS.get('mwg-best',{})||{};
@@ -320,12 +320,12 @@ function hud(){
   const chip=$('meChip');chip.hidden=!me;if(me)chip.textContent=me.n;
 }
 function say(t){msgEl.textContent=t}
-function ready(){$('tLbl').textContent=`외우는 시간 약 ${AVG[si]}초`;phase='ready';go.hidden=false;go.textContent='시작';retry.hidden=true;cnt.textContent='';bar.style.width='0';say(`${si+1}단계 ${N}×${N} 미로예요. 목숨 ${maxLives()}개, 길이 복잡할수록 미로를 오래 보여줘요.`);render();hud()}
+function ready(){$('tLbl').textContent=`외우는 시간 약 ${AVG[si]}초`;phase='ready';go.hidden=false;go.textContent='시작';restart.hidden=true;cnt.textContent='';bar.style.width='0';say(`${si+1}단계 ${N}×${N} 미로예요. 목숨 ${maxLives()}개, 길이 복잡할수록 미로를 오래 보여줘요.`);render();hud()}
 function start(fresh){
   if(!me){openNick();return}
   clearInterval(tick);
   if(fresh)setStage(si);else{pos=[0,0];trail=[[0,0]];revealed=new Set();lives=maxLives();moves=0;hits=0;elapsed=0}
-  phase='memo';retry.hidden=true;go.hidden=true;$('tLbl').textContent=`외우는 중 · ${memoT}초`;
+  phase='memo';restart.hidden=false;go.hidden=true;$('tLbl').textContent=`외우는 중 · ${memoT}초`;
   say(`길을 외우세요! 이 미로는 ${memoT}초 동안 보여줘요. 왼쪽 위에서 출발해 노란 깃발까지 가는 길이에요.`);
   const t1=performance.now()+memoT*1000;
   render();hud();
@@ -352,7 +352,7 @@ async function end(win){
     LS.set('mwg-clear2',[...cleared]);LS.set('mwg-best',bestT);
     const base=`${stage}단계 성공! ${elapsed.toFixed(2)}초, ${mv}번 이동, 부딪힘 ${ht}번.`;
     say(base+' 랭킹에 기록하는 중…');
-    go.textContent=last?`${N}×${N} 새 미로`:'다음 단계로';retry.hidden=true;$('tLbl').textContent='성공!';
+    go.textContent=last?`${N}×${N} 새 미로`:'다음 단계로';restart.hidden=last;$('tLbl').textContent='성공!';
     render();hud();
     try{
       await api.submit(me.n,me.t,stage,ms,ht,mv);
@@ -362,7 +362,7 @@ async function end(win){
     return;
   }
   say('목숨을 모두 잃었어요. 전체 미로를 확인해 보세요.');
-  go.textContent='새 미로로 도전';retry.hidden=false;$('tLbl').textContent='실패, 전체 미로 공개';
+  go.textContent='다시 시작';restart.hidden=true;$('tLbl').textContent='실패, 전체 미로 공개';
   render();hud();
 }
 function bump(){board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake')}
@@ -457,7 +457,7 @@ document.querySelectorAll('#rankTabs button').forEach(b=>b.addEventListener('cli
 
 /* ===== 입력 ===== */
 go.addEventListener('click',()=>{if(phase==='win'&&si<STAGES.length-1)si++;start(true)});
-retry.addEventListener('click',()=>start(false));
+restart.addEventListener('click',()=>{if(me)start(true)});
 document.querySelectorAll('#stages button').forEach(b=>b.addEventListener('click',()=>{
   if(phase==='memo'||phase==='play')return;
   setStage(+b.dataset.i);ready();
