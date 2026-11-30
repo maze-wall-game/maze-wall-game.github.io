@@ -352,7 +352,7 @@ async function end(win){
     LS.set('mwg-clear2',[...cleared]);LS.set('mwg-best',bestT);
     const base=`${stage}단계 성공! ${elapsed.toFixed(2)}초, ${mv}번 이동, 부딪힘 ${ht}번.`;
     say(base+' 랭킹에 기록하는 중…');
-    go.textContent=last?'10×10 새 미로':'다음 단계로';retry.hidden=true;$('tLbl').textContent='성공!';
+    go.textContent=last?`${N}×${N} 새 미로`:'다음 단계로';retry.hidden=true;$('tLbl').textContent='성공!';
     render();hud();
     try{
       await api.submit(me.n,me.t,stage,ms,ht,mv);
